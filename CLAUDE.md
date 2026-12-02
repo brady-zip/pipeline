@@ -35,7 +35,7 @@ Husky hooks enforce a strict flow — be aware when committing:
 
 ## Auto-versioning
 
-`scripts/auto-version.sh` runs after every commit. It asks an LLM (`uvx llm -m gpt-4o-mini`) to classify the last diff as MAJOR/MINOR/PATCH, bumps `package.json`, rebuilds, commits `chore: bump to vX.Y.Z [skip-version]`, and creates a `vX.Y.Z` git tag. Pushing a `v*` tag triggers `.github/workflows/release.yml`, which compiles `pipeline-darwin-arm64` and publishes a GitHub release. The install script and self-updater both pull that asset from the `brady-zip/pipeline` repo.
+`scripts/auto-version.sh` runs after every commit. It asks an LLM (`uvx llm -m gpt-4o-mini`) to classify the last diff as MAJOR/MINOR/PATCH, bumps `package.json`, rebuilds, commits `chore: bump to vX.Y.Z [skip-version]`, and creates a `vX.Y.Z` git tag. Pushing a `v*` tag triggers `.github/workflows/release.yml`, which compiles `pipeline-darwin-arm64`, `pipeline-linux-x64`, and `pipeline-linux-arm64` and publishes a GitHub release. The install script and self-updater both pull the matching platform asset from the `brady-zip/pipeline` repo.
 
 ## Architecture
 
@@ -72,10 +72,10 @@ Commands shell out to `git`/`gh` heavily through Bun's `$`. Many commands _print
 
 ### Config & self-update
 
-`config.ts` reads `~/.config/pipeline/config.toml` (hand-rolled minimal TOML parsing — only `auto_update` and `pinned_version`). `updater.ts` checks GitHub releases at most hourly, downloads the pinned-or-latest `pipeline-darwin-arm64`, and atomically replaces the running binary (`process.execPath`). Both are intentionally silent on failure.
+`config.ts` reads `~/.config/pipeline/config.toml` (hand-rolled minimal TOML parsing — only `auto_update` and `pinned_version`). `updater.ts` checks GitHub releases at most hourly, downloads the pinned-or-latest platform binary (`pipeline-darwin-arm64`, `pipeline-linux-x64`, or `pipeline-linux-arm64`), and atomically replaces the running binary (`process.execPath`). Both are intentionally silent on failure.
 
 ## Conventions
 
 - ESM with `"module": "NodeNext"`: **relative imports must use `.js` extensions** even though the source is `.ts` (e.g. `import { ... } from "../lib/parser.js"`). `strict` TypeScript is on.
 - The `skill` command (`src/commands/skill.ts`) embeds a long markdown guide as a string constant; the test-branch suffix and command names in that guide must stay in sync with the actual code (there's commit history of fixing drift here).
-- Platform support is currently macOS arm64 only (single release asset, `xattr` quarantine removal in the installer).
+- Platform support covers macOS arm64 and Linux x64/arm64 (cross-compiled in CI; `xattr` quarantine removal runs only on macOS in the installer).

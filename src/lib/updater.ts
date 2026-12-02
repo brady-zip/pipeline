@@ -1,21 +1,40 @@
 import { $ } from "bun";
-import { renameSync } from "node:fs";
-import { tmpdir } from "node:os";
-import { join, basename } from "node:path";
+import { renameSync, rmSync } from "node:fs";
+import { join, basename, dirname } from "node:path";
 import { readConfig, getLastCheckTime, setLastCheckTime } from "./config.js";
 import pkg from "../../package.json" with { type: "json" };
 
 const REPO = "brady-zip/pipeline";
-const ASSET_NAME = "pipeline-darwin-arm64";
 const ONE_HOUR_MS = 60 * 60 * 1000;
 
+export function getAssetName(
+  platform: NodeJS.Platform = process.platform,
+  arch: string = process.arch,
+): string | null {
+  if (platform === "darwin" && arch === "arm64") {
+    return "pipeline-darwin-arm64";
+  }
+  if (platform === "linux" && arch === "x64") {
+    return "pipeline-linux-x64";
+  }
+  if (platform === "linux" && arch === "arm64") {
+    return "pipeline-linux-arm64";
+  }
+  return null;
+}
+
 export async function checkForUpdates(): Promise<void> {
+  let tmpPath: string | null = null;
+
   try {
     // Only self-update the installed standalone binary. When running from source
     // (e.g. `bun run src/index.ts`), process.execPath is the interpreter, and
     // replacing it would clobber the user's bun/node install.
     const exe = basename(process.execPath);
     if (exe === "bun" || exe === "node") return;
+
+    const assetName = getAssetName();
+    if (!assetName) return;
 
     const config = readConfig();
     if (!config.autoUpdate) return;
@@ -32,20 +51,31 @@ export async function checkForUpdates(): Promise<void> {
     if (normalizeVersion(targetVersion) === normalizeVersion(currentVersion))
       return;
 
-    const tmpPath = join(tmpdir(), `pipeline-update-${Date.now()}`);
+    tmpPath = join(
+      dirname(process.execPath),
+      `.pipeline-update-${process.pid}-${Date.now()}`,
+    );
     const tag = targetVersion.startsWith("v")
       ? targetVersion
       : `v${targetVersion}`;
 
-    await $`gh release download ${tag} --repo ${REPO} --pattern ${ASSET_NAME} --output ${tmpPath}`.quiet();
+    await $`gh release download ${tag} --repo ${REPO} --pattern ${assetName} --output ${tmpPath}`.quiet();
     await $`chmod +x ${tmpPath}`.quiet();
 
     renameSync(tmpPath, process.execPath);
+    tmpPath = null;
 
     console.log(
       `pipeline updated: v${currentVersion} → ${tag} (takes effect next run)`,
     );
   } catch {
+    if (tmpPath) {
+      try {
+        rmSync(tmpPath, { force: true });
+      } catch {
+        // ignore cleanup failure
+      }
+    }
     // best-effort — silent failure
   }
 }

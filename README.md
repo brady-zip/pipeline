@@ -4,6 +4,8 @@ CLI tool to selectively enable GitHub Actions jobs for isolated testing. Instrum
 
 ## Installation
 
+Supports macOS (arm64) and Linux (x86_64, arm64). The install script automatically selects the matching binary for your platform.
+
 Requires [gh CLI](https://cli.github.com) authenticated with `gh auth login`.
 
 ```bash
